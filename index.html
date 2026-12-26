@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucknow Weather</title>
+<style>
+  :root {
+    --paper: #f5f1e8; --ink: #24302f; --muted: #5d6865; --line: #d9d2c2;
+    --sky-top: #6fa3b8; --sky-low: #edd9b4; --sky-ink: #14282e; --city: #40504f;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  body[data-sky="cloud"] { --sky-top: #93a5aa; --sky-low: #ddd9cd; }
+  body[data-sky="fog"]   { --sky-top: #bab9af; --sky-low: #e6e0d2; --city: #8b908b; }
+  body[data-sky="rain"]  { --sky-top: #30474f; --sky-low: #627b80; --sky-ink: #f4f1e8; --city: #1d2d31; }
+  body[data-sky="night"] { --sky-top: #101d30; --sky-low: #3d4a5c; --sky-ink: #f4efe2; --city: #0a1320; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--sans); }
+  .wrap { width: min(960px, 100%); margin: 0 auto; padding: 0 24px; }
+  header { background: linear-gradient(var(--sky-top), var(--sky-low)); color: var(--sky-ink); position: relative; padding: 24px 0 150px; overflow: hidden; }
+  header .wrap { position: relative; z-index: 1; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  h1 { font: 400 1.6rem var(--serif); margin: 0; }
+  button { font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; min-height: 40px; padding: 4px 14px; cursor: pointer; }
+  button:hover { text-decoration: underline; }
+  button:focus-visible, .hours:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .actions { display: flex; gap: 8px; }
+  .now { margin-top: 44px; }
+  .temp { font: 400 clamp(5.5rem, 18vw, 9rem)/1 var(--serif); margin: 0; }
+  .cond { font-size: 1.35rem; margin: 8px 0 0; }
+  .sub { margin: 2px 0 0; }
+  .skyline { position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%); width: 960px; height: 130px; overflow: visible; fill: var(--city); }
+  main.wrap { padding-top: 32px; padding-bottom: 48px; }
+  .status { margin: 0 0 24px; padding: 12px 16px; border: 1px solid #a04a2c; color: #87391e; border-radius: 4px; }
+  .advice { font: 400 1.4rem/1.4 var(--serif); margin: 0 0 36px; max-width: 36em; }
+  h2 { font: 400 1.35rem var(--serif); margin: 0 0 12px; }
+  section { margin-bottom: 40px; }
+  .hours { display: flex; overflow-x: auto; list-style: none; margin: 0; padding: 0; border-block: 1px solid var(--line); }
+  .hours li { flex: 0 0 76px; padding: 14px 4px; text-align: center; }
+  .hours span { display: block; }
+  .icon { font-size: 1.5rem; line-height: 1.6; }
+  .small { color: var(--muted); font-size: .875rem; }
+  .hours b, td, dd { font-variant-numeric: tabular-nums; }
+  .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 48px; }
+  table { border-collapse: collapse; width: 100%; }
+  th { font-weight: 400; text-align: left; }
+  thead th { color: var(--muted); font-size: .875rem; padding-bottom: 6px; }
+  tbody tr { border-top: 1px solid var(--line); }
+  tbody th, td { padding: 10px 8px 10px 0; }
+  .num { text-align: right; padding-right: 0; padding-left: 8px; white-space: nowrap; }
+  dl { margin: 0; }
+  dl div { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 10px 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; text-align: right; }
+  footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); padding: 16px 0 32px; }
+  footer a { color: inherit; }
+  @media (max-width: 700px) {
+    .wrap { padding-inline: 16px; }
+    .cols { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .now { margin-top: 28px; }
+    .skyline { left: auto; right: -130px; transform: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <h1>Lucknow</h1>
+      <div class="actions">
+        <button id="unit" type="button">Show °F</button>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+    </div>
+    <div class="now">
+      <p class="temp" id="temp">–</p>
+      <p class="cond" id="cond">Loading the weather…</p>
+      <p class="sub" id="feels">&nbsp;</p>
+    </div>
+  </div>
+  <!-- Stylised skyline: domes, minarets and a grand arched gateway -->
+  <svg class="skyline" viewBox="0 0 960 130" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M-3000 112H4000V131H-3000Z"/>
+    <path d="M60 112V84H190V112ZM88 84Q88 58 125 48Q162 58 162 84ZM123 34h4v18h-4z"/>
+    <path d="M44 112V42h12v70zM41 42Q50 24 59 42zM194 112V42h12v70zM191 42Q200 24 209 42z"/>
+    <path fill-rule="evenodd" d="M640 112V62Q640 18 710 8Q780 18 780 62V112ZM672 112V74Q674 48 710 36Q746 48 748 74V112Z"/>
+    <path d="M620 112V46h16v66zM616 46Q628 24 640 46zM784 112V46h16v66zM780 46Q792 24 804 46z"/>
+    <path d="M280 112V94H420V112ZM470 112V88H560V112ZM490 88Q490 70 515 64Q540 70 540 88ZM850 112V90H930V112Z"/>
+  </svg>
+</header>
+
+<main class="wrap">
+  <p class="status" id="status" role="status" hidden></p>
+  <div id="content" hidden>
+    <p class="advice" id="advice"></p>
+    <section>
+      <h2>Next 24 hours</h2>
+      <ul class="hours" id="hours" tabindex="0" aria-label="Hourly forecast, scrollable"></ul>
+    </section>
+    <div class="cols">
+      <section>
+        <h2>7 days</h2>
+        <table>
+          <thead><tr><th>Day</th><th>Weather</th><th class="num">Rain</th><th class="num">Low</th><th class="num">High</th></tr></thead>
+          <tbody id="days"></tbody>
+        </table>
+      </section>
+      <section>
+        <h2>Right now</h2>
+        <dl id="details"></dl>
+      </section>
+    </div>
+  </div>
+  <footer><span id="updated"></span> Data from <a href="https://open-meteo.com/">Open-Meteo</a>.</footer>
+</main>
+
+<script>
+const PLACE = "latitude=26.8467&longitude=80.9462&timezone=Asia%2FKolkata";
+const WEATHER_URL = "https://api.open-meteo.com/v1/forecast?" + PLACE +
+  "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,visibility" +
+  "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
+  "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max" +
+  "&forecast_days=7";
+const AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality?" + PLACE + "&current=us_aqi,pm2_5";
+const $ = id => document.getElementById(id);
+
+// Storage can be unavailable in some privacy modes; the app works without it.
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let unit = store.get("lko-unit") === "F" ? "F" : "C";
+let state = store.get("lko-weather");
+let loading = false;
+
+// WMO weather codes -> [label, icon, sky theme]
+function describe(code, day = 1) {
+  if (code === 0) return ["Clear", day ? "☀️" : "🌙", "clear"];
+  if (code === 1) return ["Mostly clear", day ? "🌤️" : "🌙", "clear"];
+  if (code === 2) return ["Partly cloudy", day ? "⛅" : "☁️", "clear"];
+  if (code === 3) return ["Overcast", "☁️", "cloud"];
+  if (code === 45 || code === 48) return ["Fog", "🌫️", "fog"];
+  if (code >= 51 && code <= 57) return ["Drizzle", "🌦️", "rain"];
+  if (code >= 61 && code <= 67) return ["Rain", "🌧️", "rain"];
+  if (code >= 71 && code <= 77) return ["Snow", "🌨️", "cloud"];
+  if (code >= 80 && code <= 82) return ["Showers", "🌧️", "rain"];
+  if (code === 85 || code === 86) return ["Snow showers", "🌨️", "cloud"];
+  if (code >= 95) return ["Thunderstorm", "⛈️", "rain"];
+  return ["Unknown", "·", "cloud"];
+}
+const known = v => v !== null && v !== undefined;
+const deg = c => known(c) ? Math.round(unit === "F" ? c * 9 / 5 + 32 : c) + "°" : "–";
+const pct = v => known(v) ? Math.round(v) + "%" : "–";
+// API times are already Lucknow local time, so format the text directly.
+function clock(iso, short) {
+  const h = +iso.slice(11, 13), suffix = h < 12 ? "am" : "pm";
+  return (h % 12 || 12) + (short ? "" : ":" + iso.slice(14, 16)) + " " + suffix;
+}
+function aqiLabel(v) {
+  return v <= 50 ? "Good" : v <= 100 ? "Moderate" : v <= 150 ? "Unhealthy for sensitive groups"
+    : v <= 200 ? "Unhealthy" : v <= 300 ? "Very unhealthy" : "Hazardous";
+}
+function advice(w, aqi, start) {
+  const c = w.current, tips = [];
+  const rain = Math.max(0, ...w.hourly.precipitation_probability.slice(start, start + 12).filter(known));
+  if (c.weather_code >= 95) tips.push("Thunderstorm around: stay indoors if you can.");
+  else if (rain >= 50) tips.push("Rain is likely in the next 12 hours, so carry an umbrella.");
+  if (c.weather_code === 45 || c.weather_code === 48 || (known(c.visibility) && c.visibility < 1000))
+    tips.push("Visibility is low. Allow extra time on the road.");
+  if (known(aqi) && aqi > 150) tips.push("The air is unhealthy. Wear a mask outside and skip hard outdoor exercise.");
+  if (c.apparent_temperature >= 40) tips.push("Dangerous heat: drink water and avoid the afternoon sun.");
+  else if (c.apparent_temperature <= 12) tips.push("It feels cold out, so take a warm layer.");
+  return tips.slice(0, 2).join(" ") || "Nothing to worry about outside right now.";
+}
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function render() {
+  $("unit").textContent = unit === "C" ? "Show °F" : "Show °C";
+  if (!state) return;
+  const { w, air, savedAt } = state, c = w.current, d = w.daily, h = w.hourly;
+  const [label, , sky] = describe(c.weather_code, c.is_day);
+  document.body.dataset.sky = c.is_day ? sky : "night";
+  $("temp").textContent = deg(c.temperature_2m);
+  $("cond").textContent = label;
+  $("feels").textContent = `Feels like ${deg(c.apparent_temperature)}. High ${deg(d.temperature_2m_max[0])}, low ${deg(d.temperature_2m_min[0])}.`;
+
+  const start = Math.max(0, h.time.indexOf(c.time.slice(0, 13) + ":00"));
+  const aqi = air && air.us_aqi;
+  $("advice").textContent = advice(w, aqi, start);
+
+  $("hours").replaceChildren(...h.time.slice(start, start + 24).map((t, n) => {
+    const i = start + n, li = el("li"), [name, icon] = describe(h.weather_code[i], h.is_day[i]);
+    const ic = el("span", icon, "icon");
+    ic.setAttribute("role", "img"); ic.setAttribute("aria-label", name); ic.title = name;
+    const rain = el("span", "💧 " + pct(h.precipitation_probability[i]), "small");
+    rain.title = "Chance of rain";
+    li.append(el("span", n ? clock(t, true) : "Now", "small"), ic, el("b", deg(h.temperature_2m[i])), rain);
+    return li;
+  }));
+
+  $("days").replaceChildren(...d.time.map((t, i) => {
+    const tr = el("tr"), [name, icon] = describe(d.weather_code[i]);
+    const day = i ? new Date(t + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", timeZone: "UTC" }) : "Today";
+    const th = el("th", day); th.scope = "row";
+    tr.append(th, el("td", icon + " " + name), el("td", pct(d.precipitation_probability_max[i]), "num"),
+      el("td", deg(d.temperature_2m_min[i]), "num"), el("td", deg(d.temperature_2m_max[i]), "num"));
+    return tr;
+  }));
+
+  const rows = [
+    ["Air quality (US AQI)", known(aqi) ? `${Math.round(aqi)}, ${aqiLabel(aqi)}` : "Unavailable"],
+    ["PM2.5", air && known(air.pm2_5) ? `${Math.round(air.pm2_5)} µg/m³` : "Unavailable"],
+    ["Visibility", known(c.visibility) ? `${(c.visibility / 1000).toFixed(1)} km` : "Unavailable"],
+    ["Humidity", pct(c.relative_humidity_2m)],
+    ["Wind", `${Math.round(c.wind_speed_10m)} km/h`],
+    ["Peak UV today", known(d.uv_index_max[0]) ? d.uv_index_max[0].toFixed(1) : "–"],
+    ["Sunrise", clock(d.sunrise[0])],
+    ["Sunset", clock(d.sunset[0])]
+  ];
+  $("details").replaceChildren(...rows.map(([k, v]) => {
+    const div = el("div"); div.append(el("dt", k), el("dd", v)); return div;
+  }));
+  $("updated").textContent = "Updated " + new Date(savedAt).toLocaleString("en-IN",
+    { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) + " IST.";
+  $("content").hidden = false;
+}
+
+async function getJSON(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+async function load() {
+  if (loading) return;
+  loading = true;
+  $("refresh").disabled = true;
+  try {
+    // Air quality is a separate service; its failure shouldn't hide the forecast.
+    const [w, air] = await Promise.all([getJSON(WEATHER_URL), getJSON(AIR_URL).then(a => a.current).catch(() => null)]);
+    state = { w, air, savedAt: Date.now() };
+    store.set("lko-weather", state);
+    $("status").hidden = true;
+    render();
+  } catch (e) {
+    console.error(e);
+    $("status").textContent = state
+      ? "Couldn't get new data. Showing the last saved weather. Check your connection and press Refresh."
+      : "Couldn't load the weather. Check your connection and press Refresh.";
+    if (!state) $("cond").textContent = "Weather unavailable";
+    $("status").hidden = false;
+  } finally {
+    loading = false;
+    $("refresh").disabled = false;
+  }
+}
+$("refresh").onclick = load;
+$("unit").onclick = () => { unit = unit === "C" ? "F" : "C"; store.set("lko-unit", unit); render(); };
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (!state || Date.now() - state.savedAt > 10 * 60000)) load();
+});
+setInterval(() => { if (!document.hidden) load(); }, 15 * 60000);
+render();
+load();
+</script>
+</body>
+</html>
